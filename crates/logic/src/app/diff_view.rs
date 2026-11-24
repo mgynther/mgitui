@@ -561,7 +561,20 @@ impl App {
         }
     }
 
+    /// Searches the focused pane: file paths in the file lists, row texts in the file diff.
     pub(super) fn search_diff(
+        &mut self,
+        term: &str,
+        direction: Direction,
+        ports: &dyn Ports,
+    ) -> Option<Found> {
+        match self.diff.pane {
+            DiffPane::Files => self.search_file_list(term, direction, ports),
+            DiffPane::FileDiff => self.search_file_diff(term, direction),
+        }
+    }
+
+    fn search_file_list(
         &mut self,
         term: &str,
         direction: Direction,
@@ -583,8 +596,29 @@ impl App {
             let len: usize = files.len();
             let height: usize = self.list_height(side);
             self.diff.cursor_mut(side).select(index, len, height);
-            self.diff.pane = DiffPane::Files;
             self.load_file_diff(ports);
+        }
+        found
+    }
+
+    /// Moves the diff cursor to the next matching row. A line selection in progress is kept,
+    /// so that a search extends it, as in Vim's visual mode.
+    fn search_file_diff(&mut self, term: &str, direction: Direction) -> Option<Found> {
+        let rows: &[DiffRow] = &self.diff.rows;
+        let found: Option<Found> = search::find(
+            rows.len(),
+            self.diff.diff_cursor.selected(),
+            direction,
+            |i: usize| {
+                rows.get(i)
+                    .is_some_and(|row: &DiffRow| search::text_matches(&row.text, term))
+            },
+        );
+        if let Some(Found { index, .. }) = found {
+            let len: usize = rows.len();
+            self.diff
+                .diff_cursor
+                .select(index, len, self.viewports.diff_file);
         }
         found
     }

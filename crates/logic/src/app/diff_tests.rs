@@ -148,7 +148,7 @@ fn failures_are_shown_in_the_status_line() {
 fn search_selects_matching_file() {
     let ports: TestPorts = TestPorts::with_files(&["src/a.rs", "doc/b.md", "src/c.rs"], &[]);
     let mut app: App = diff_app(&ports);
-    run(&mut app, &ports, &[Event::NextPane, Event::StartSearch]);
+    run(&mut app, &ports, &[Event::StartSearch]);
     for c in "MD".chars() {
         app.handle(Event::Input(c), &ports);
     }
@@ -166,6 +166,75 @@ fn search_selects_matching_file() {
             term: "z".to_string()
         })
     );
+}
+
+fn search(app: &mut App, ports: &TestPorts, term: &str) {
+    app.handle(Event::StartSearch, ports);
+    for c in term.chars() {
+        app.handle(Event::Input(c), ports);
+    }
+    app.handle(Event::InputSubmit, ports);
+}
+
+#[test]
+fn search_in_the_file_diff_moves_the_diff_cursor() {
+    // The rows: the hunk header, then x, foo, y and Foo.
+    let ports: TestPorts = TestPorts::with_files(&["x|foo|y|Foo", "foo"], &[]);
+    let mut app: App = diff_app(&ports);
+    run(&mut app, &ports, &[Event::NextPane]);
+    ports.clear();
+    search(&mut app, &ports, "foo");
+    assert_eq!(app.diff().diff_cursor().selected(), 2);
+    assert_eq!(app.note(), &Note::None);
+    run(&mut app, &ports, &[Event::SearchNext]);
+    assert_eq!(app.diff().diff_cursor().selected(), 4);
+    assert_eq!(app.diff().diff_cursor().offset(), 3);
+    run(&mut app, &ports, &[Event::SearchNext]);
+    assert_eq!(app.diff().diff_cursor().selected(), 2);
+    assert_eq!(app.note(), &Note::Info(Info::SearchWrapped));
+    run(&mut app, &ports, &[Event::SearchPrevious]);
+    assert_eq!(app.diff().diff_cursor().selected(), 4);
+    assert_eq!(app.note(), &Note::Info(Info::SearchWrapped));
+    search(&mut app, &ports, "@@");
+    assert_eq!(app.diff().diff_cursor().selected(), 0);
+    search(&mut app, &ports, "z");
+    assert_eq!(
+        app.note(),
+        &Note::Info(Info::PatternNotFound {
+            term: "z".to_string()
+        })
+    );
+    assert_eq!(app.diff().diff_cursor().selected(), 0);
+    assert_eq!(app.diff().pane(), DiffPane::FileDiff);
+    assert_eq!(selected_path(&app), Some("x|foo|y|Foo".to_string()));
+    assert_eq!(ports.calls(), Vec::<String>::new());
+}
+
+#[test]
+fn search_in_the_file_diff_extends_a_line_selection() {
+    let ports: TestPorts = TestPorts::with_files(&["x|foo|y"], &[]);
+    let mut app: App = diff_app(&ports);
+    run(
+        &mut app,
+        &ports,
+        &[Event::NextPane, Event::MoveDown, Event::StartSelection],
+    );
+    search(&mut app, &ports, "y");
+    assert_eq!(app.diff().selection(), Some((1, 3)));
+}
+
+#[test]
+fn search_term_is_shared_by_the_panes() {
+    let ports: TestPorts = TestPorts::with_files(&["a", "b|a"], &[]);
+    let mut app: App = diff_app(&ports);
+    search(&mut app, &ports, "b");
+    assert_eq!(selected_path(&app), Some("b|a".to_string()));
+    run(&mut app, &ports, &[Event::NextPane, Event::SearchNext]);
+    assert_eq!(app.diff().diff_cursor().selected(), 1);
+    assert_eq!(selected_path(&app), Some("b|a".to_string()));
+    run(&mut app, &ports, &[Event::NextPane, Event::SearchNext]);
+    assert_eq!(selected_path(&app), Some("b|a".to_string()));
+    assert_eq!(app.note(), &Note::Info(Info::SearchWrapped));
 }
 
 #[test]

@@ -324,17 +324,8 @@ fn panes_cycle_and_move_separately() {
     assert_eq!(app.branches().file_cursor().selected(), 1);
     run(&mut app, &ports, &[Event::NextPane]);
     assert_eq!(app.branches().pane(), BranchesPane::Graph);
-    run(
-        &mut app,
-        &ports,
-        &[
-            Event::NextPane,
-            Event::StartSearch,
-            Event::Input('1'),
-            Event::InputSubmit,
-        ],
-    );
-    assert_eq!(app.branches().pane(), BranchesPane::Graph);
+    run(&mut app, &ports, &[Event::MoveDown]);
+    assert_eq!(selected_hash(&app), Some("c1".to_string()));
     assert_eq!(app.branches().file_cursor().selected(), 0);
     app.set_viewports(Viewports {
         branches_graph: 1,
@@ -346,6 +337,70 @@ fn panes_cycle_and_move_separately() {
         diff_file: 0,
     });
     assert_eq!(app.branches().cursor().offset(), 1);
+}
+
+#[test]
+fn search_in_the_file_list_selects_a_file_of_the_commit() {
+    let ports: TestPorts = ports(3);
+    let mut app: App = app(&ports);
+    run(&mut app, &ports, &[Event::NextPane]);
+    search(&mut app, &ports, "OTHER");
+    assert_eq!(
+        app.branches().selected_file().map(|f| f.path.clone()),
+        Some("other.txt".to_string())
+    );
+    assert_eq!(app.note(), &Note::None);
+    assert_eq!(ports.calls(), vec!["show c2 other.txt"]);
+    ports.clear();
+    run(&mut app, &ports, &[Event::SearchNext]);
+    assert_eq!(app.branches().file_cursor().selected(), 1);
+    assert_eq!(app.note(), &Note::Info(Info::SearchWrapped));
+    assert_eq!(ports.calls(), Vec::<String>::new());
+    search(&mut app, &ports, "c2.txt");
+    assert_eq!(app.branches().file_cursor().selected(), 0);
+    search(&mut app, &ports, "c1");
+    assert_eq!(
+        app.note(),
+        &Note::Info(Info::PatternNotFound {
+            term: "c1".to_string()
+        })
+    );
+    assert_eq!(app.branches().pane(), BranchesPane::Files);
+    assert_eq!(selected_hash(&app), Some("c2".to_string()));
+}
+
+#[test]
+fn search_in_the_file_diff_moves_the_diff_cursor() {
+    let ports: TestPorts = ports(3);
+    let mut app: App = app(&ports);
+    // The rows of c2.txt in c2: the hunk header, then c2, c2.txt, x and y.
+    run(&mut app, &ports, &[Event::NextPane, Event::NextPane]);
+    search(&mut app, &ports, "x");
+    assert_eq!(app.branches().diff_cursor().selected(), 2);
+    assert_eq!(app.note(), &Note::None);
+    run(&mut app, &ports, &[Event::SearchNext]);
+    assert_eq!(app.branches().diff_cursor().selected(), 3);
+    assert_eq!(app.note(), &Note::None);
+    run(&mut app, &ports, &[Event::SearchNext]);
+    assert_eq!(app.branches().diff_cursor().selected(), 2);
+    assert_eq!(app.note(), &Note::Info(Info::SearchWrapped));
+    run(&mut app, &ports, &[Event::SearchPrevious]);
+    assert_eq!(app.branches().diff_cursor().selected(), 3);
+    assert_eq!(app.note(), &Note::Info(Info::SearchWrapped));
+    search(&mut app, &ports, "@@");
+    assert_eq!(app.branches().diff_cursor().selected(), 0);
+    search(&mut app, &ports, "zz");
+    assert_eq!(
+        app.note(),
+        &Note::Info(Info::PatternNotFound {
+            term: "zz".to_string()
+        })
+    );
+    assert_eq!(app.branches().diff_cursor().selected(), 0);
+    assert_eq!(app.branches().pane(), BranchesPane::FileDiff);
+    assert_eq!(app.branches().file_cursor().selected(), 0);
+    assert_eq!(selected_hash(&app), Some("c2".to_string()));
+    assert_eq!(ports.calls(), Vec::<String>::new());
 }
 
 #[test]

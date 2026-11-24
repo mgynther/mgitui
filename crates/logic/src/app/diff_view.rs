@@ -582,17 +582,11 @@ impl App {
     ) -> Option<Found> {
         let side: Side = self.diff.side;
         let files: &[ChangedFile] = self.diff.files(side);
-        let found: Option<Found> = search::find(
-            files.len(),
-            self.diff.cursor(side).selected(),
-            direction,
-            |i: usize| {
-                files
-                    .get(i)
-                    .is_some_and(|f: &ChangedFile| search::text_matches(&f.path, term))
-            },
-        );
-        if let Some(Found { index, .. }) = found {
+        let before: usize = self.diff.cursor(side).selected();
+        let found: Option<Found> = find_file(files, before, term, direction);
+        if let Some(Found { index, .. }) = found
+            && index != before
+        {
             let len: usize = files.len();
             let height: usize = self.list_height(side);
             self.diff.cursor_mut(side).select(index, len, height);
@@ -605,15 +599,8 @@ impl App {
     /// so that a search extends it, as in Vim's visual mode.
     fn search_file_diff(&mut self, term: &str, direction: Direction) -> Option<Found> {
         let rows: &[DiffRow] = &self.diff.rows;
-        let found: Option<Found> = search::find(
-            rows.len(),
-            self.diff.diff_cursor.selected(),
-            direction,
-            |i: usize| {
-                rows.get(i)
-                    .is_some_and(|row: &DiffRow| search::text_matches(&row.text, term))
-            },
-        );
+        let found: Option<Found> =
+            find_row(rows, self.diff.diff_cursor.selected(), term, direction);
         if let Some(Found { index, .. }) = found {
             let len: usize = rows.len();
             self.diff
@@ -622,6 +609,33 @@ impl App {
         }
         found
     }
+}
+
+/// Finds the next file after `from` whose path contains `term`.
+pub(super) fn find_file(
+    files: &[ChangedFile],
+    from: usize,
+    term: &str,
+    direction: Direction,
+) -> Option<Found> {
+    search::find(files.len(), from, direction, |i: usize| {
+        files
+            .get(i)
+            .is_some_and(|f: &ChangedFile| search::text_matches(&f.path, term))
+    })
+}
+
+/// Finds the next diff row after `from` whose text contains `term`.
+pub(super) fn find_row(
+    rows: &[DiffRow],
+    from: usize,
+    term: &str,
+    direction: Direction,
+) -> Option<Found> {
+    search::find(rows.len(), from, direction, |i: usize| {
+        rows.get(i)
+            .is_some_and(|row: &DiffRow| search::text_matches(&row.text, term))
+    })
 }
 
 /// How many rows J and K move the selection.

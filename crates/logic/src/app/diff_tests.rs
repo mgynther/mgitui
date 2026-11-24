@@ -229,12 +229,16 @@ fn search_term_is_shared_by_the_panes() {
     let mut app: App = diff_app(&ports);
     search(&mut app, &ports, "b");
     assert_eq!(selected_path(&app), Some("b|a".to_string()));
+    ports.clear();
     run(&mut app, &ports, &[Event::NextPane, Event::SearchNext]);
     assert_eq!(app.diff().diff_cursor().selected(), 1);
     assert_eq!(selected_path(&app), Some("b|a".to_string()));
     run(&mut app, &ports, &[Event::NextPane, Event::SearchNext]);
     assert_eq!(selected_path(&app), Some("b|a".to_string()));
     assert_eq!(app.note(), &Note::Info(Info::SearchWrapped));
+    // Finding the selected file again keeps its diff and the diff cursor.
+    assert_eq!(ports.calls(), Vec::<String>::new());
+    assert_eq!(app.diff().diff_cursor().selected(), 1);
 }
 
 #[test]

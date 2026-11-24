@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::diff_view::{find_file, find_row};
 use super::{App, Confirmation, Mode, Prompt, PromptKind};
 use crate::cursor::Cursor;
 use crate::event::Event;
@@ -753,7 +754,58 @@ impl App {
         };
     }
 
+    /// Searches the focused pane: commits in the graph, file paths in the file list, row texts
+    /// in the file diff.
     pub(super) fn search_branches(
+        &mut self,
+        term: &str,
+        direction: Direction,
+        ports: &dyn Ports,
+    ) -> Option<Found> {
+        match self.branches.pane {
+            BranchesPane::Graph => self.search_graph(term, direction, ports),
+            BranchesPane::Files => self.search_commit_files(term, direction, ports),
+            BranchesPane::FileDiff => self.search_commit_file_diff(term, direction),
+        }
+    }
+
+    fn search_commit_files(
+        &mut self,
+        term: &str,
+        direction: Direction,
+        ports: &dyn Ports,
+    ) -> Option<Found> {
+        let before: usize = self.branches.file_cursor.selected();
+        let found: Option<Found> = find_file(&self.branches.files, before, term, direction);
+        if let Some(Found { index, .. }) = found
+            && index != before
+        {
+            let len: usize = self.branches.files.len();
+            self.branches
+                .file_cursor
+                .select(index, len, self.viewports.branches_files);
+            self.load_commit_file_diff(ports);
+        }
+        found
+    }
+
+    fn search_commit_file_diff(&mut self, term: &str, direction: Direction) -> Option<Found> {
+        let found: Option<Found> = find_row(
+            &self.branches.diff_rows,
+            self.branches.diff_cursor.selected(),
+            term,
+            direction,
+        );
+        if let Some(Found { index, .. }) = found {
+            let len: usize = self.branches.diff_rows.len();
+            self.branches
+                .diff_cursor
+                .select(index, len, self.viewports.branches_diff);
+        }
+        found
+    }
+
+    fn search_graph(
         &mut self,
         term: &str,
         direction: Direction,

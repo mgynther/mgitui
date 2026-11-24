@@ -122,7 +122,7 @@ If per-layer coverage reports well-tested code as uncovered, the coverage data f
 | q | everywhere | quit (asks `Quit? y/n`) |
 | r | everywhere | reload from git |
 | j / k / g / G | lists and diffs | down / up / top / bottom |
-| / then n / m | lists, Diff file diff | search, next / previous match |
+| / then n / m | lists and diffs | search the focused pane, next / previous match |
 | w | Branches, Diff | next pane |
 | c | Branches | create a branch at the selected commit |
 | h | Branches | check out the commit's local branch |

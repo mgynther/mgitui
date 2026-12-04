@@ -90,6 +90,14 @@ pub trait Ports {
     /// Fails when git fails.
     fn untracked_file_diff(&self, path: &str) -> Result<FileDiff, Failed>;
 
+    /// Whether the diff of untracked file `path` would show it as binary, found out without
+    /// reading all of it. `false` means that only the diff can tell.
+    ///
+    /// # Errors
+    ///
+    /// Fails when git fails.
+    fn untracked_file_is_binary(&self, path: &str) -> Result<bool, Failed>;
+
     /// Stages all changes of `paths`, including deletions.
     ///
     /// # Errors

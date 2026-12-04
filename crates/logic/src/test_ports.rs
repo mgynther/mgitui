@@ -59,6 +59,8 @@ pub struct TestPorts {
     pub conflict_markers: Option<bool>,
     /// Whether `gc` fails.
     pub gc_fails: bool,
+    /// The answer to `untracked_file_is_binary`; `None` fails.
+    pub untracked_binary: Option<bool>,
 }
 
 impl TestPorts {
@@ -90,6 +92,7 @@ impl TestPorts {
             rebase_in_progress: Some(false),
             conflict_markers: Some(false),
             gc_fails: false,
+            untracked_binary: Some(false),
         }
     }
 
@@ -263,6 +266,11 @@ impl Ports for TestPorts {
 
     fn untracked_file_diff(&self, path: &str) -> Result<FileDiff, Failed> {
         self.diff_result(format!("diff untracked {path}"), Some(&path.to_string()))
+    }
+
+    fn untracked_file_is_binary(&self, path: &str) -> Result<bool, Failed> {
+        self.calls.borrow_mut().push(format!("binary? {path}"));
+        self.untracked_binary.ok_or(Failed)
     }
 
     fn stage_paths(&self, paths: &[String]) -> Result<(), Failed> {

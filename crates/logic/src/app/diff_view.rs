@@ -214,7 +214,7 @@ impl App {
         let diff: Option<Result<FileDiff, Failed>> =
             self.diff.selected_file().map(|file: &ChangedFile| {
                 match (file.kind, side, amend_base) {
-                    (ChangeKind::Untracked, _, _) => ports.untracked_file_diff(&file.path),
+                    (ChangeKind::Untracked, _, _) => untracked_file_diff(&file.path, ports),
                     (_, Side::Staged, Some(base)) => {
                         ports.amended_file_diff(&file.paths(side), base)
                     }
@@ -640,6 +640,20 @@ pub(super) fn find_row(
 
 /// How many rows J and K move the selection.
 const PAGE: usize = 20;
+
+/// The diff of an untracked file. A file known to be binary is not diffed: git would read all
+/// of it, which takes seconds for a large file.
+fn untracked_file_diff(path: &str, ports: &dyn Ports) -> Result<FileDiff, Failed> {
+    if ports.untracked_file_is_binary(path)? {
+        Ok(FileDiff {
+            header: vec![],
+            hunks: vec![],
+            binary: true,
+        })
+    } else {
+        ports.untracked_file_diff(path)
+    }
+}
 
 /// Moves `cursor` for the navigation events j, k, J, K, g and G.
 pub(super) fn move_cursor(cursor: &mut Cursor, event: Event, len: usize, height: usize) {

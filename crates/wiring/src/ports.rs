@@ -94,6 +94,12 @@ impl logic::ports::Ports for SessionPorts<'_> {
             .map_err(|_| Failed)
     }
 
+    fn untracked_file_is_binary(&self, path: &str) -> Result<bool, Failed> {
+        self.git
+            .untracked_is_binary(path, &self.log_git())
+            .map_err(|_| Failed)
+    }
+
     fn stage_paths(&self, paths: &[String]) -> Result<(), Failed> {
         self.git.add(paths, &self.log_git()).map_err(|_| Failed)
     }

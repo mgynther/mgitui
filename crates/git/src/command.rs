@@ -20,6 +20,12 @@ pub enum Command {
         /// The path of the file.
         path: String,
     },
+    /// `git check-attr -z diff`: the `diff` attribute of a path, which decides how git diffs
+    /// the file.
+    DiffAttribute {
+        /// The path of the file.
+        path: String,
+    },
     /// `git add -A`: stages all changes of the paths, including deletions.
     Add {
         /// The paths.
@@ -205,6 +211,7 @@ impl Command {
             Command::DiffUntracked { .. } => {
                 &["diff", "--no-ext-diff", "--no-index", "--", "/dev/null"]
             }
+            Command::DiffAttribute { .. } => &["check-attr", "-z", "diff", "--"],
             Command::Add { .. } => &["add", "-A", "--"],
             Command::AddAll => &["add", "-A"],
             Command::HasHead => &["rev-parse", "--verify", "-q", "HEAD"],
@@ -296,7 +303,9 @@ impl Command {
             | Command::Restore { paths }
             | Command::Clean { paths }
             | Command::ResetToParent { paths } => args.extend(paths.iter().cloned()),
-            Command::DiffUntracked { path } => args.push(path.clone()),
+            Command::DiffUntracked { path } | Command::DiffAttribute { path } => {
+                args.push(path.clone());
+            }
             Command::Commit { message_file, .. } => args.push(message_file.clone()),
             Command::CommitMessage { hash } | Command::CommitFiles { hash } => {
                 args.push(hash.clone());
@@ -400,6 +409,12 @@ mod tests {
                 path: "n".to_string()
             }),
             "diff --no-ext-diff --no-index -- /dev/null n"
+        );
+        assert_eq!(
+            args(&Command::DiffAttribute {
+                path: "n".to_string()
+            }),
+            "check-attr -z diff -- n"
         );
     }
 

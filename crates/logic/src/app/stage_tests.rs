@@ -1,6 +1,8 @@
 use super::{App, Confirmation, DiffPane, Mode, Viewports};
 use crate::event::{Event, ViewId};
-use crate::model::{ChangeKind, ChangedFile, DiffLine, FileDiff, Hunk, LineKind, Side, WorkStatus};
+use crate::model::{
+    ChangeKind, ChangedFile, DiffLine, DiffRow, FileDiff, Hunk, LineKind, RowKind, Side, WorkStatus,
+};
 use crate::note::{Info, Note, Operation, Problem};
 use crate::test_ports::{TestPorts, modified};
 
@@ -160,7 +162,44 @@ fn untracked_files_have_their_own_diff() {
     let ports: TestPorts = ports_with(vec![file("n", ChangeKind::Untracked)], vec![]);
     let mut app: App = app(&ports);
     run(&mut app, &ports, &[Event::Reload]);
-    assert_eq!(ports.calls().last(), Some(&"diff untracked n".to_string()));
+    assert_eq!(
+        ports.calls()[ports.calls().len() - 2..],
+        ["binary? n", "diff untracked n"]
+    );
+}
+
+#[test]
+fn untracked_binary_files_are_not_diffed() {
+    let ports: TestPorts = TestPorts {
+        untracked_binary: Some(true),
+        ..ports_with(vec![file("n", ChangeKind::Untracked)], vec![])
+    };
+    let mut app: App = app(&ports);
+    run(&mut app, &ports, &[Event::Reload]);
+    assert_eq!(ports.calls().last(), Some(&"binary? n".to_string()));
+    assert_eq!(
+        app.diff()
+            .rows()
+            .iter()
+            .map(|r: &DiffRow| r.kind)
+            .collect::<Vec<RowKind>>(),
+        vec![RowKind::BinaryFile]
+    );
+}
+
+#[test]
+fn failing_binary_check_fails_loading_the_diff() {
+    let ports: TestPorts = TestPorts {
+        untracked_binary: None,
+        ..ports_with(vec![file("n", ChangeKind::Untracked)], vec![])
+    };
+    let mut app: App = app(&ports);
+    run(&mut app, &ports, &[Event::Reload]);
+    assert_eq!(ports.calls().last(), Some(&"binary? n".to_string()));
+    assert_eq!(
+        app.note(),
+        &Note::Problem(Problem::Failed(Operation::LoadingDiff))
+    );
 }
 
 #[test]

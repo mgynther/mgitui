@@ -98,6 +98,7 @@ fn status_and_diffs_from_real_repository() {
         assert_eq!(changed.hunks[0].lines[0].kind, LineKind::Removed);
         let untracked: FileDiff = ports.untracked_file_diff("new.txt").unwrap();
         assert_eq!(untracked.hunks[0].lines[0].text, "n");
+        assert_eq!(ports.untracked_file_is_binary("new.txt"), Ok(false));
         assert!(log.drain().iter().all(|e: &LogEntry| e.layer == Layer::Git));
     });
 }
@@ -120,6 +121,7 @@ fn git_failures_become_failed() {
     let x: Vec<String> = vec!["x".to_string()];
     assert_eq!(ports.file_diff(&x, Side::Unstaged), Err(Failed));
     assert_eq!(ports.untracked_file_diff("x"), Err(Failed));
+    assert_eq!(ports.untracked_file_is_binary("x"), Err(Failed));
     assert_eq!(ports.stage_paths(&x), Err(Failed));
     assert_eq!(ports.stage_all(), Err(Failed));
     assert_eq!(ports.unstage_paths(&x), Err(Failed));

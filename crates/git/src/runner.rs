@@ -19,11 +19,27 @@ const FIXED_CONFIG: [&str; 5] = [
     "log.showSignature=false",
 ];
 
+/// [`FIXED_CONFIG`] for diffs of working tree files. Git hashes such a file for the diff's
+/// `index` line. A file larger than `core.bigFileThreshold` is hashed by compressing it as if
+/// it were stored, though nothing is written; turning compression off makes that many times
+/// faster. Never use this for commands that write objects: they would be stored uncompressed.
+const WORKTREE_DIFF_CONFIG: [&str; 6] = [
+    "color.ui=never",
+    "core.quotePath=false",
+    "diff.noprefix=false",
+    "diff.mnemonicPrefix=false",
+    "log.showSignature=false",
+    "pack.compression=0",
+];
+
 /// The configuration to run `command` with: [`FIXED_CONFIG`] for output this application
 /// parses, none for output the user reads, so that their colors and other settings apply.
 fn fixed_config(command: &Command) -> &'static [&'static str] {
     match command {
         Command::ShowCommit { .. } => &[],
+        Command::Diff { staged: false, .. } | Command::DiffUntracked { .. } => {
+            &WORKTREE_DIFF_CONFIG
+        }
         _ => &FIXED_CONFIG,
     }
 }
@@ -319,7 +335,7 @@ fn spawn_and_wait(
 mod tests {
     use std::path::PathBuf;
 
-    use super::{FIXED_CONFIG, Git, GitError, Output, fixed_config};
+    use super::{FIXED_CONFIG, Git, GitError, Output, WORKTREE_DIFF_CONFIG, fixed_config};
     use crate::command::Command;
     use crate::test_repo::{Logged, TempDir, TestRepo, fake_git};
 
@@ -557,5 +573,26 @@ mod tests {
         };
         let none: &[&str] = &[];
         assert_eq!(fixed_config(&show), none);
+    }
+
+    #[test]
+    fn only_working_tree_diffs_hash_without_compressing() {
+        assert_eq!(WORKTREE_DIFF_CONFIG[..FIXED_CONFIG.len()], FIXED_CONFIG);
+        let unstaged: Command = Command::Diff {
+            paths: vec!["p".to_string()],
+            staged: false,
+        };
+        let untracked: Command = Command::DiffUntracked {
+            path: "p".to_string(),
+        };
+        assert_eq!(fixed_config(&unstaged), WORKTREE_DIFF_CONFIG);
+        assert_eq!(fixed_config(&untracked), WORKTREE_DIFF_CONFIG);
+        let staged: Command = Command::Diff {
+            paths: vec!["p".to_string()],
+            staged: true,
+        };
+        assert_eq!(fixed_config(&staged), FIXED_CONFIG);
+        assert_eq!(fixed_config(&Command::AddAll), FIXED_CONFIG);
+        assert_eq!(fixed_config(&Command::Gc), FIXED_CONFIG);
     }
 }

@@ -128,3 +128,65 @@ fn carriage_returns_are_content() {
         vec![line(LineKind::Removed, "a\r"), line(LineKind::Added, "b\r")]
     );
 }
+
+#[test]
+fn untracked_files_known_to_be_binary_without_diffing() {
+    let repo: TestRepo = TestRepo::new();
+    repo.write(
+        ".gitattributes",
+        "*.conv diff=conv\n*.off -diff\n*.on diff\n",
+    );
+    repo.write("text.txt", "hello\n");
+    repo.write("nul.bin", "ab\0cd");
+    repo.write("late.bin", &format!("{}\0", "a".repeat(8000)));
+    repo.write("textconv.conv", "ab\0cd");
+    repo.write("diff_unset.off", "hello\n");
+    repo.write("diff_set.on", "ab\0cd");
+    repo.write("dir/x.txt", "x\n");
+    std::os::unix::fs::symlink("nul.bin", repo.path().join("link")).unwrap();
+    let logged: Logged = Logged::new();
+    let cases: [(&str, bool); 8] = [
+        ("text.txt", false),
+        ("nul.bin", true),
+        ("late.bin", false),
+        ("textconv.conv", false),
+        ("diff_unset.off", true),
+        ("diff_set.on", false),
+        ("link", false),
+        ("dir", false),
+    ];
+    for (path, binary) in cases {
+        assert_eq!(
+            repo.git().untracked_is_binary(path, &logged.log()),
+            Ok(binary),
+            "{path}"
+        );
+    }
+    for path in [
+        "text.txt",
+        "nul.bin",
+        "late.bin",
+        "diff_unset.off",
+        "diff_set.on",
+        "link",
+    ] {
+        let diff: FileDiff = repo.git().diff_untracked(path, &logged.log()).unwrap();
+        let expected: bool = repo.git().untracked_is_binary(path, &logged.log()).unwrap();
+        assert_eq!(diff.binary, expected, "git disagrees about {path}");
+    }
+    assert_eq!(
+        repo.git().untracked_is_binary("missing", &logged.log()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn untracked_binary_check_failure() {
+    let repo: TestRepo = TestRepo::new();
+    let logged: Logged = Logged::new();
+    let git: crate::runner::Git = repo.git().with_program("/nonexistent/git");
+    assert!(matches!(
+        git.untracked_is_binary("x", &logged.log()),
+        Err(GitError::Spawn(_))
+    ));
+}
